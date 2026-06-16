@@ -1,0 +1,11 @@
+/* Cheers App - Global Styles */
+/* Dark nightlife-inspired theme */
+
+:root {
+  --background: #0D0B1E;
+  --text: #FAFAFA;
+}
+
+body {
+  background-color: #0D0B1E;
+}
