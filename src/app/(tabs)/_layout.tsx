@@ -43,9 +43,9 @@ export default function TabLayout() {
       <Tabs.Screen
         name="venue"
         options={{
-          title: 'Venue',
+          title: 'Discover',
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name={focused ? 'location' : 'location-outline'} color={color} focused={focused} />
+            <TabIcon name={focused ? 'heart' : 'heart-outline'} color={color} focused={focused} />
           ),
         }}
       />

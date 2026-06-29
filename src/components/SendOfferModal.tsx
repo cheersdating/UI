@@ -12,9 +12,9 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Colors, Typography, BorderRadius, Spacing } from '@/constants/theme';
-import { offerItems } from '@/constants/mockData';
+import { offerItems, restaurants } from '@/constants/mockData';
 import GradientButton from './GradientButton';
-import { User, OfferItem } from '@/types';
+import { User, OfferItem, Restaurant } from '@/types';
 
 const { height } = Dimensions.get('window');
 
@@ -32,16 +32,31 @@ export default function SendOfferModal({
   onSend,
 }: SendOfferModalProps) {
   const [selectedItem, setSelectedItem] = useState<OfferItem | null>(null);
+  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
   const [message, setMessage] = useState('');
 
   if (!user) return null;
 
   const handleSend = () => {
     if (selectedItem) {
-      onSend(user, selectedItem, message);
-      setSelectedItem(null);
-      setMessage('');
+      const fullMessage = [
+        message,
+        selectedRestaurant ? `Let's meet at ${selectedRestaurant.name}` : '',
+      ].filter(Boolean).join(' · ');
+      onSend(user, selectedItem, fullMessage);
+      resetState();
     }
+  };
+
+  const handleClose = () => {
+    resetState();
+    onClose();
+  };
+
+  const resetState = () => {
+    setSelectedItem(null);
+    setSelectedRestaurant(null);
+    setMessage('');
   };
 
   return (
@@ -49,73 +64,108 @@ export default function SendOfferModal({
       visible={visible}
       animationType="slide"
       transparent
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={styles.backdrop} onPress={handleClose}>
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <View style={styles.handle} />
 
-          {/* Header */}
-          <View style={styles.header}>
-            <Image
-              source={{ uri: user.photos[0] }}
-              style={styles.avatar}
-              contentFit="cover"
-            />
-            <View>
-              <Text style={styles.label}>SEND A TREAT TO</Text>
-              <Text style={styles.userName}>{user.name}, {user.age}</Text>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {/* Header */}
+            <View style={styles.header}>
+              <Image
+                source={{ uri: user.photos[0] }}
+                style={styles.avatar}
+                contentFit="cover"
+              />
+              <View style={styles.headerInfo}>
+                <Text style={styles.headerLabel}>YOU LIKED</Text>
+                <Text style={styles.userName}>{user.name}, {user.age}</Text>
+              </View>
             </View>
-          </View>
 
-          <View style={styles.divider} />
+            {/* Note */}
+            <Text style={styles.sectionLabel}>YOUR NOTE</Text>
+            <TextInput
+              style={styles.messageInput}
+              placeholder="Say something..."
+              placeholderTextColor={Colors.textTertiary}
+              value={message}
+              onChangeText={setMessage}
+              multiline
+              maxLength={120}
+            />
 
-          {/* Item Grid */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.itemsScroll}
-          >
-            {offerItems.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={[
-                  styles.itemCard,
-                  selectedItem?.id === item.id && styles.itemCardSelected,
-                ]}
-                onPress={() => setSelectedItem(item)}
-                activeOpacity={0.6}
-              >
-                <Text style={styles.itemEmoji}>{item.emoji}</Text>
-                <Text style={[
-                  styles.itemName,
-                  selectedItem?.id === item.id && styles.itemNameSelected,
-                ]}>{item.name}</Text>
-                <Text style={[
-                  styles.itemPrice,
-                  selectedItem?.id === item.id && styles.itemPriceSelected,
-                ]}>{item.price}</Text>
-              </TouchableOpacity>
-            ))}
+            {/* Drink */}
+            <Text style={styles.sectionLabel}>SEND A DRINK</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.itemsRow}
+            >
+              {offerItems.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[
+                    styles.itemCard,
+                    selectedItem?.id === item.id && styles.itemCardActive,
+                  ]}
+                  onPress={() => setSelectedItem(item)}
+                  activeOpacity={0.6}
+                >
+                  <Text style={styles.itemEmoji}>{item.emoji}</Text>
+                  <Text style={[
+                    styles.itemName,
+                    selectedItem?.id === item.id && styles.itemNameActive,
+                  ]}>{item.name}</Text>
+                  <Text style={[
+                    styles.itemPrice,
+                    selectedItem?.id === item.id && styles.itemPriceActive,
+                  ]}>{item.price}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* Restaurant */}
+            <Text style={styles.sectionLabel}>SUGGEST A PLACE</Text>
+            <View style={styles.restaurantList}>
+              {restaurants.map((r) => (
+                <TouchableOpacity
+                  key={r.id}
+                  style={[
+                    styles.restaurantRow,
+                    selectedRestaurant?.id === r.id && styles.restaurantRowActive,
+                  ]}
+                  onPress={() =>
+                    setSelectedRestaurant(
+                      selectedRestaurant?.id === r.id ? null : r
+                    )
+                  }
+                  activeOpacity={0.6}
+                >
+                  <View style={styles.restaurantInfo}>
+                    <Text style={[
+                      styles.restaurantName,
+                      selectedRestaurant?.id === r.id && styles.restaurantNameActive,
+                    ]}>{r.name}</Text>
+                    <Text style={styles.restaurantDetail}>
+                      {r.cuisine} · {r.priceLevel}
+                    </Text>
+                  </View>
+                  <Text style={styles.restaurantRating}>★ {r.rating}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </ScrollView>
 
-          {/* Message */}
-          <TextInput
-            style={styles.messageInput}
-            placeholder="Add a note..."
-            placeholderTextColor={Colors.textTertiary}
-            value={message}
-            onChangeText={setMessage}
-            multiline
-            maxLength={100}
-          />
-
-          {/* Send Button */}
+          {/* Send */}
           <GradientButton
-            title={selectedItem ? `Send ${selectedItem.name}` : 'Select an item'}
+            title={selectedItem
+              ? `SEND ${selectedItem.name.toUpperCase()}${selectedRestaurant ? ` AT ${selectedRestaurant.name.toUpperCase()}` : ''}`
+              : 'PICK A DRINK'}
             onPress={handleSend}
             disabled={!selectedItem}
-            style={styles.sendButton}
+            style={styles.sendBtn}
           />
         </Pressable>
       </Pressable>
@@ -135,7 +185,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: BorderRadius.xxl,
     paddingHorizontal: Spacing.xxl,
     paddingBottom: Spacing.huge,
-    maxHeight: height * 0.7,
+    maxHeight: height * 0.85,
     borderTopWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.04)',
   },
@@ -148,80 +198,121 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     marginBottom: Spacing.xxl,
   },
+  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.lg,
+    marginBottom: Spacing.xxl,
+  },
+  headerInfo: {
+    flex: 1,
   },
   avatar: {
     width: 48,
     height: 48,
     borderRadius: BorderRadius.full,
   },
-  label: {
+  headerLabel: {
     ...Typography.label,
-    color: Colors.textTertiary,
+    color: Colors.primary,
   },
   userName: {
     ...Typography.h2,
     color: Colors.text,
     marginTop: 2,
   },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    marginVertical: Spacing.xxl,
+  // Sections
+  sectionLabel: {
+    ...Typography.label,
+    color: Colors.textTertiary,
+    marginBottom: Spacing.md,
+    marginTop: Spacing.lg,
   },
-  itemsScroll: {
-    paddingBottom: Spacing.xxl,
+  // Note
+  messageInput: {
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: Spacing.md,
+    color: Colors.text,
+    ...Typography.body,
+    minHeight: 44,
+  },
+  // Drinks
+  itemsRow: {
+    paddingBottom: Spacing.sm,
   },
   itemCard: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    marginRight: Spacing.sm,
+    borderRadius: BorderRadius.md,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.04)',
-    borderRadius: BorderRadius.md,
-    paddingVertical: Spacing.lg,
-    paddingHorizontal: Spacing.xl,
-    marginRight: Spacing.sm,
-    minWidth: 88,
+    minWidth: 80,
   },
-  itemCardSelected: {
+  itemCardActive: {
     backgroundColor: Colors.primaryMuted,
     borderColor: 'rgba(201, 169, 110, 0.25)',
   },
   itemEmoji: {
-    fontSize: 28,
-    marginBottom: Spacing.sm,
+    fontSize: 26,
+    marginBottom: Spacing.xs,
   },
   itemName: {
-    ...Typography.bodySmall,
+    ...Typography.caption,
     color: Colors.textSecondary,
+    fontSize: 12,
   },
-  itemNameSelected: {
+  itemNameActive: {
     color: Colors.text,
   },
   itemPrice: {
     ...Typography.caption,
     color: Colors.textTertiary,
+    fontSize: 10,
     marginTop: 2,
   },
-  itemPriceSelected: {
+  itemPriceActive: {
     color: Colors.primary,
   },
-  messageInput: {
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.04)',
-    borderRadius: BorderRadius.md,
-    padding: Spacing.lg,
-    color: Colors.text,
-    ...Typography.body,
-    minHeight: 52,
-    marginBottom: Spacing.xxl,
-    textAlignVertical: 'top',
+  // Restaurants
+  restaurantList: {
+    marginBottom: Spacing.xl,
   },
-  sendButton: {
-    marginBottom: Spacing.md,
+  restaurantRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.sm,
+    marginBottom: 2,
+  },
+  restaurantRowActive: {
+    backgroundColor: Colors.primaryMuted,
+  },
+  restaurantInfo: {
+    flex: 1,
+  },
+  restaurantName: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  restaurantNameActive: {
+    color: Colors.primary,
+  },
+  restaurantDetail: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    marginTop: 1,
+  },
+  restaurantRating: {
+    ...Typography.bodySmall,
+    color: Colors.primary,
+  },
+  // Send
+  sendBtn: {
+    marginTop: Spacing.md,
   },
 });

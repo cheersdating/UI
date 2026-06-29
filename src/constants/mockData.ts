@@ -1,4 +1,4 @@
-import { User, Venue, OfferItem, Offer } from '@/types';
+import { User, Venue, Restaurant, OfferItem, Offer } from '@/types';
 
 export const currentUser: User = {
   id: 'current-user',
@@ -127,6 +127,49 @@ export const venues: Venue[] = [
     vibe: '☕ Chill & Coffee',
     activeUsers: 9,
     emoji: '☕',
+  },
+];
+
+export const restaurants: Restaurant[] = [
+  {
+    id: 'r1',
+    name: 'Nobu',
+    cuisine: 'Japanese',
+    address: '105 Hudson St',
+    rating: '4.8',
+    priceLevel: '$$$',
+  },
+  {
+    id: 'r2',
+    name: 'Le Bernardin',
+    cuisine: 'French',
+    address: '155 W 51st St',
+    rating: '4.9',
+    priceLevel: '$$$$',
+  },
+  {
+    id: 'r3',
+    name: 'Osteria Mozza',
+    cuisine: 'Italian',
+    address: '6602 Melrose Ave',
+    rating: '4.7',
+    priceLevel: '$$$',
+  },
+  {
+    id: 'r4',
+    name: 'Cosme',
+    cuisine: 'Mexican',
+    address: '35 E 21st St',
+    rating: '4.6',
+    priceLevel: '$$$',
+  },
+  {
+    id: 'r5',
+    name: 'The Aviary',
+    cuisine: 'Cocktail Bar',
+    address: '955 W Fulton Market',
+    rating: '4.7',
+    priceLevel: '$$$',
   },
 ];
 

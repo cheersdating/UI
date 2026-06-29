@@ -1,53 +1,121 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   Animated,
-  FlatList,
+  PanResponder,
   Dimensions,
+  TouchableOpacity,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Colors, Typography, BorderRadius, Spacing } from '@/constants/theme';
-import { venues, nearbyUsers } from '@/constants/mockData';
-import GlassCard from '@/components/GlassCard';
-import ProfileCard from '@/components/ProfileCard';
+import { nearbyUsers } from '@/constants/mockData';
 import SendOfferModal from '@/components/SendOfferModal';
-import { User, Venue, OfferItem } from '@/types';
+import { User, OfferItem } from '@/types';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
+const SWIPE_THRESHOLD = width * 0.2;
+const CARD_WIDTH = width - Spacing.xxl * 2;
+const CARD_HEIGHT = height * 0.62;
 
 export default function VenueScreen() {
   const router = useRouter();
-  const [checkedInVenue, setCheckedInVenue] = useState<Venue | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [showOfferModal, setShowOfferModal] = useState(false);
 
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const position = useRef(new Animated.ValueXY()).current;
 
-  useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 500,
+  // Use refs for callbacks so PanResponder always has fresh values
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+
+  const swipeRight = useCallback(() => {
+    const user = nearbyUsers[currentIndexRef.current];
+    Animated.timing(position, {
+      toValue: { x: width + 100, y: 0 },
+      duration: 300,
       useNativeDriver: true,
-    }).start();
-  }, []);
+    }).start(() => {
+      setSelectedUser(user);
+      setShowOfferModal(true);
+      position.setValue({ x: 0, y: 0 });
+      setCurrentIndex((prev) => prev + 1);
+    });
+  }, [position]);
 
-  const handleCheckIn = (venue: Venue) => {
-    setCheckedInVenue(venue);
-  };
+  const swipeLeft = useCallback(() => {
+    Animated.timing(position, {
+      toValue: { x: -width - 100, y: 0 },
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => {
+      position.setValue({ x: 0, y: 0 });
+      setCurrentIndex((prev) => prev + 1);
+    });
+  }, [position]);
 
-  const handleCheckOut = () => {
-    setCheckedInVenue(null);
-  };
+  // Store swipe functions in refs for stable PanResponder
+  const swipeRightRef = useRef(swipeRight);
+  swipeRightRef.current = swipeRight;
+  const swipeLeftRef = useRef(swipeLeft);
+  swipeLeftRef.current = swipeLeft;
 
-  const handleProfilePress = (user: User) => {
-    setSelectedUser(user);
-    setShowOfferModal(true);
-  };
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) =>
+        Math.abs(gs.dx) > 5 || Math.abs(gs.dy) > 5,
+      onPanResponderGrant: () => {
+        // Reset any ongoing animation
+      },
+      onPanResponderMove: (_, gestureState) => {
+        position.setValue({ x: gestureState.dx, y: gestureState.dy * 0.15 });
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dx > SWIPE_THRESHOLD) {
+          swipeRightRef.current();
+        } else if (gestureState.dx < -SWIPE_THRESHOLD) {
+          swipeLeftRef.current();
+        } else {
+          Animated.spring(position, {
+            toValue: { x: 0, y: 0 },
+            friction: 6,
+            tension: 40,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
+  const rotateAnim = position.x.interpolate({
+    inputRange: [-width, 0, width],
+    outputRange: ['-6deg', '0deg', '6deg'],
+    extrapolate: 'clamp',
+  });
+  const likeOpacity = position.x.interpolate({
+    inputRange: [0, SWIPE_THRESHOLD],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const passOpacity = position.x.interpolate({
+    inputRange: [-SWIPE_THRESHOLD, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const nextCardScale = position.x.interpolate({
+    inputRange: [-width, 0, width],
+    outputRange: [1, 0.94, 1],
+    extrapolate: 'clamp',
+  });
+  const nextCardOpacity = position.x.interpolate({
+    inputRange: [-width, 0, width],
+    outputRange: [1, 0.5, 1],
+    extrapolate: 'clamp',
+  });
 
   const handleSendOffer = (user: User, item: OfferItem, message: string) => {
     setShowOfferModal(false);
@@ -64,133 +132,147 @@ export default function VenueScreen() {
     });
   };
 
-  if (checkedInVenue) {
+  const handleCloseModal = () => {
+    setShowOfferModal(false);
+    setSelectedUser(null);
+  };
+
+  if (currentIndex >= nearbyUsers.length) {
     return (
-      <View style={styles.container}>
-        {/* Venue Header */}
-        <View style={styles.venueHeader}>
-          <View style={styles.venueHeaderTop}>
-            <View>
-              <Text style={styles.checkedInLabel}>CHECKED IN</Text>
-              <Text style={styles.venueName}>{checkedInVenue.name}</Text>
-              <Text style={styles.venueAddress}>{checkedInVenue.address}</Text>
-            </View>
-            <TouchableOpacity
-              style={styles.checkOutBtn}
-              onPress={handleCheckOut}
-              activeOpacity={0.6}
-            >
-              <Text style={styles.checkOutText}>Leave</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.headerDivider} />
-
-          <View style={styles.statsRow}>
-            <Text style={styles.statText}>
-              {checkedInVenue.activeUsers} people here
-            </Text>
-            <View style={styles.statDot} />
-            <Text style={styles.statText}>{checkedInVenue.vibe}</Text>
-          </View>
-        </View>
-
-        {/* People */}
-        <View style={styles.peopleHeader}>
-          <Text style={styles.sectionTitle}>Nearby</Text>
-        </View>
-
-        <FlatList
-          data={nearbyUsers}
-          renderItem={({ item }) => (
-            <ProfileCard user={item} onPress={handleProfilePress} />
-          )}
-          keyExtractor={(item) => item.id}
-          numColumns={2}
-          columnWrapperStyle={styles.peopleRow}
-          contentContainerStyle={styles.peopleList}
-          showsVerticalScrollIndicator={false}
-        />
-
-        <SendOfferModal
-          visible={showOfferModal}
-          user={selectedUser}
-          onClose={() => {
-            setShowOfferModal(false);
-            setSelectedUser(null);
-          }}
-          onSend={handleSendOffer}
-        />
+      <View style={[styles.container, styles.emptyContainer]}>
+        <Text style={styles.emptyTitle}>That's everyone</Text>
+        <Text style={styles.emptySubtitle}>
+          Check back later for new people nearby
+        </Text>
       </View>
     );
   }
 
-  return (
-    <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <Text style={styles.headerLabel}>TONIGHT</Text>
-          <Text style={styles.headerTitle}>Choose a venue</Text>
-        </View>
+  const currentUser = nearbyUsers[currentIndex];
+  const nextUser = currentIndex + 1 < nearbyUsers.length
+    ? nearbyUsers[currentIndex + 1]
+    : null;
 
-        {venues.map((venue, index) => (
-          <VenueCard
-            key={venue.id}
-            venue={venue}
-            onCheckIn={handleCheckIn}
-            index={index}
+  return (
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.headerLabel}>DISCOVER</Text>
+        <Text style={styles.headerTitle}>People nearby</Text>
+      </View>
+
+      {/* Card Stack */}
+      <View style={styles.cardStack}>
+        {/* Next card (behind) */}
+        {nextUser && (
+          <Animated.View
+            style={[
+              styles.cardContainer,
+              styles.nextCard,
+              {
+                transform: [{ scale: nextCardScale }],
+                opacity: nextCardOpacity,
+              },
+            ]}
+          >
+            <Image
+              source={{ uri: nextUser.photos[0] }}
+              style={styles.cardImage}
+              contentFit="cover"
+            />
+            <View style={styles.cardGradient} />
+          </Animated.View>
+        )}
+
+        {/* Current card (swipeable) */}
+        <Animated.View
+          key={`card-${currentIndex}`}
+          style={[
+            styles.cardContainer,
+            {
+              transform: [
+                { translateX: position.x },
+                { translateY: position.y },
+                { rotate: rotateAnim },
+              ],
+            },
+          ]}
+          {...panResponder.panHandlers}
+        >
+          <Image
+            source={{ uri: currentUser.photos[0] }}
+            style={styles.cardImage}
+            contentFit="cover"
+            transition={200}
           />
-        ))}
-      </ScrollView>
-    </Animated.View>
-  );
-}
 
-function VenueCard({
-  venue,
-  onCheckIn,
-  index,
-}: {
-  venue: Venue;
-  onCheckIn: (venue: Venue) => void;
-  index: number;
-}) {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+          <View style={styles.cardGradient} />
 
-  useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 500,
-      delay: index * 80,
-      useNativeDriver: true,
-    }).start();
-  }, []);
+          {/* LIKE indicator */}
+          <Animated.View
+            style={[
+              styles.indicator,
+              styles.likeIndicator,
+              { opacity: likeOpacity },
+            ]}
+          >
+            <Text style={styles.likeText}>LIKE</Text>
+          </Animated.View>
 
-  return (
-    <Animated.View style={{ opacity: fadeAnim }}>
-      <TouchableOpacity
-        onPress={() => onCheckIn(venue)}
-        activeOpacity={0.6}
-        style={styles.venueCard}
-      >
-        <View style={styles.venueCardContent}>
-          <View style={styles.venueInfo}>
-            <Text style={styles.venueCardName}>{venue.name}</Text>
-            <Text style={styles.venueCardAddress}>{venue.address}</Text>
-            <View style={styles.venueCardMeta}>
-              <Text style={styles.venueVibe}>{venue.vibe}</Text>
-              <View style={styles.metaDot} />
-              <Text style={styles.venueUsers}>{venue.activeUsers} here</Text>
-            </View>
+          {/* PASS indicator */}
+          <Animated.View
+            style={[
+              styles.indicator,
+              styles.passIndicator,
+              { opacity: passOpacity },
+            ]}
+          >
+            <Text style={styles.passText}>PASS</Text>
+          </Animated.View>
+
+          {/* Info overlay */}
+          <View style={styles.cardInfo}>
+            <Text style={styles.cardName}>
+              {currentUser.name}, {currentUser.age}
+            </Text>
+            <Text style={styles.cardBio} numberOfLines={2}>
+              {currentUser.bio}
+            </Text>
+            {currentUser.distance && (
+              <Text style={styles.cardDistance}>
+                {currentUser.distance}
+              </Text>
+            )}
           </View>
-          <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
-        </View>
-        <View style={styles.venueCardDivider} />
-      </TouchableOpacity>
-    </Animated.View>
+        </Animated.View>
+      </View>
+
+      {/* Action Buttons */}
+      <View style={styles.actionsRow}>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={swipeLeft}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="close" size={28} color={Colors.textSecondary} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.likeBtn]}
+          onPress={swipeRight}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="heart" size={26} color={Colors.primary} />
+        </TouchableOpacity>
+      </View>
+
+      <SendOfferModal
+        visible={showOfferModal}
+        user={selectedUser}
+        onClose={handleCloseModal}
+        onSend={handleSendOffer}
+      />
+    </View>
   );
 }
 
@@ -199,13 +281,25 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  scrollContent: {
-    paddingTop: Spacing.massive + 16,
-    paddingBottom: Spacing.huge,
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.huge,
+  },
+  emptyTitle: {
+    ...Typography.h2,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  emptySubtitle: {
+    ...Typography.body,
+    color: Colors.textTertiary,
+    textAlign: 'center',
   },
   header: {
+    paddingTop: Spacing.massive + 16,
     paddingHorizontal: Spacing.xxl,
-    marginBottom: Spacing.xxxl,
+    paddingBottom: Spacing.lg,
   },
   headerLabel: {
     ...Typography.label,
@@ -216,123 +310,104 @@ const styles = StyleSheet.create({
     ...Typography.h1,
     color: Colors.text,
   },
-  // Venue Cards — list style, not boxed
-  venueCard: {
-    paddingHorizontal: Spacing.xxl,
-  },
-  venueCardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.xl,
-  },
-  venueInfo: {
+  // Card stack
+  cardStack: {
     flex: 1,
-  },
-  venueCardName: {
-    ...Typography.h3,
-    color: Colors.text,
-    fontWeight: '400',
-  },
-  venueCardAddress: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
-    marginTop: 2,
-  },
-  venueCardMeta: {
-    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: Spacing.sm,
-    gap: Spacing.sm,
+    justifyContent: 'center',
   },
-  venueVibe: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+  cardContainer: {
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    borderRadius: BorderRadius.xl,
+    overflow: 'hidden',
+    position: 'absolute',
   },
-  metaDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: Colors.textTertiary,
+  nextCard: {
+    zIndex: -1,
   },
-  venueUsers: {
-    ...Typography.caption,
-    color: Colors.primary,
+  cardImage: {
+    width: '100%',
+    height: '100%',
   },
-  venueCardDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+  cardGradient: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '50%',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
-  // Checked In
-  venueHeader: {
-    paddingTop: Spacing.massive + 16,
+  // Indicators
+  indicator: {
+    position: 'absolute',
+    top: Spacing.xxxl,
+    paddingVertical: Spacing.sm + 2,
     paddingHorizontal: Spacing.xxl,
-    paddingBottom: Spacing.xl,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 2,
   },
-  venueHeaderTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+  likeIndicator: {
+    right: Spacing.xxl,
+    borderColor: Colors.primary,
   },
-  checkedInLabel: {
-    ...Typography.label,
+  passIndicator: {
+    left: Spacing.xxl,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  likeText: {
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: 3,
     color: Colors.primary,
-    marginBottom: Spacing.sm,
   },
-  venueName: {
+  passText: {
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: 3,
+    color: 'rgba(255, 255, 255, 0.4)',
+  },
+  // Card info
+  cardInfo: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: Spacing.xxl,
+  },
+  cardName: {
     ...Typography.h1,
     color: Colors.text,
   },
-  venueAddress: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
-    marginTop: 2,
+  cardBio: {
+    ...Typography.body,
+    color: 'rgba(255, 255, 255, 0.7)',
+    marginTop: Spacing.sm,
   },
-  checkOutBtn: {
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+  cardDistance: {
+    ...Typography.caption,
+    color: 'rgba(255, 255, 255, 0.35)',
+    marginTop: Spacing.sm,
   },
-  checkOutText: {
-    ...Typography.buttonSmall,
-    color: Colors.textSecondary,
-  },
-  headerDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    marginTop: Spacing.xl,
-  },
-  statsRow: {
+  // Action buttons
+  actionsRow: {
     flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: Spacing.lg,
-    gap: Spacing.md,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.xxxl,
   },
-  statText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
+  actionBtn: {
+    width: 60,
+    height: 60,
+    borderRadius: BorderRadius.full,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  statDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: Colors.textTertiary,
-  },
-  // People
-  peopleHeader: {
-    paddingHorizontal: Spacing.xxl,
-    paddingBottom: Spacing.lg,
-  },
-  sectionTitle: {
-    ...Typography.h2,
-    color: Colors.text,
-  },
-  peopleRow: {
-    paddingHorizontal: Spacing.xxl,
-    justifyContent: 'space-between',
-  },
-  peopleList: {
-    paddingBottom: Spacing.huge,
+  likeBtn: {
+    borderColor: 'rgba(201, 169, 110, 0.3)',
+    backgroundColor: Colors.primaryMuted,
   },
 });

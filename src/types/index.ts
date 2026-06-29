@@ -17,6 +17,15 @@ export interface Venue {
   emoji: string;
 }
 
+export interface Restaurant {
+  id: string;
+  name: string;
+  cuisine: string;
+  address: string;
+  rating: string;
+  priceLevel: string;
+}
+
 export interface OfferItem {
   id: string;
   emoji: string;
